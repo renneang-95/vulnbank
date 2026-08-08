@@ -9,7 +9,11 @@ COPY /sources/evil /var/evil
 COPY /nginx.config /etc/nginx/sites-enabled/default
 COPY /start.sh /
 
-RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+# stretch is EOL: repoint apt at Debian's archive and stop failing on the
+# expired Valid-Until signatures before doing anything else.
+RUN printf 'deb http://archive.debian.org/debian stretch main\ndeb http://archive.debian.org/debian-security stretch/updates main\n' > /etc/apt/sources.list \
+    && printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/10-no-check-valid-until \
+    && DEBIAN_FRONTEND=noninteractive apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
         software-properties-common \
         gnupg2 \
@@ -20,15 +24,17 @@ RUN DEBIAN_FRONTEND=noninteractive apt-get update \
         php-mysql \
         php-curl \
         wget \
+        ca-certificates \
         libgomp1 \
     && mkdir /run/php \
     && chown www-data:www-data -R /var/www \
     && chown www-data:www-data -R /var/evil \
-    && apt-key adv --recv-keys --keyserver keyserver.ubuntu.com 0xF1656F24C74CD1D8 \
-    && add-apt-repository 'deb [arch=amd64,i386,ppc64el] http://nyc2.mirrors.digitalocean.com/mariadb/repo/10.2/debian stretch main' \
+    # MariaDB 10.2's old DigitalOcean mirror is gone; use the MariaDB archive.
+    # [trusted=yes] avoids the flaky keyserver fetch on this EOL repo.
+    && echo 'deb [trusted=yes arch=amd64] http://archive.mariadb.org/mariadb-10.2/repo/debian stretch main' > /etc/apt/sources.list.d/mariadb.list \
     && DEBIAN_FRONTEND=noninteractive apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y mariadb-server \
-    && wget -q https://www.dropbox.com/s/ngtbe7onhdur9ns/imagemagick_6.8.9-1_amd64.deb?dl=0 -O imagemagick_6.8.9-1_amd64.deb \
+    && wget -q https://www.dropbox.com/s/ngtbe7onhdur9ns/imagemagick_6.8.9-1_amd64.deb?dl=1 -O imagemagick_6.8.9-1_amd64.deb \
     && dpkg -i imagemagick_6.8.9-1_amd64.deb \
     && rm imagemagick_6.8.9-1_amd64.deb \
     && ldconfig /usr/local/lib \
